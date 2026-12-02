@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { runLeakScan } = require('../src/scanners/leak-scanner');
+const { runJavaScriptScan } = require('../src/scanners/javascript-scanner');
 const { runSupplyChainScan } = require('../src/scanners/supply-chain-scanner');
 const { runPythonScan } = require('../src/scanners/python-scanner');
 const { runDockerScan } = require('../src/scanners/docker-scanner');
@@ -967,6 +969,31 @@ async function testAdvisoryRanges() {
 
 // ===== MAIN =====
 
+async function testJavaScriptScanner() {
+  console.log('\n  \x1b[1m📜 JavaScript Source Tests\x1b[0m\n');
+  writeFixture('javascript-test/src/app.js', 'eval(payload);\nnew Function(source);\n');
+  writeFixture('javascript-test/src/client.tsx', 'const options = { rejectUnauthorized: false };\n');
+  writeFixture('javascript-test/src/process.mjs', 'import { exec } from "node:child_process";\nexec(`git show ${revision}`);\n');
+  writeFixture('javascript-test/node_modules/ignored.js', 'eval(payload);\n');
+  writeFixture('javascript-test/dist/ignored.js', 'eval(payload);\n');
+  writeFixture('javascript-test/src/ignored.js', '// eval(payload);\nconst safe = document.createTextNode(input);\n');
+  const findings = await runJavaScriptScan(path.join(FIXTURE_DIR, 'javascript-test'));
+  assert(findings.length === 4, 'Finds four source review signals while skipping comments and generated dependencies');
+  for (const type of ['js-eval', 'js-function-constructor', 'js-shell-command-template', 'js-insecure-tls']) {
+    assert(findings.some(f => f.type === type), `Detects ${type}`);
+  }
+  assert(findings.every(f => f.line > 0 && !f.match), 'Findings include source locations without echoing source text');
+  const ignored = await runJavaScriptScan(path.join(FIXTURE_DIR, 'javascript-test'), { ignorePatterns: ['src/app\\.js'] });
+  assert(ignored.length === 2 && ignored.some(f => f.type === 'js-insecure-tls'), 'Configured ignorePatterns apply to JavaScript source');
+  const cli = path.join(__dirname, '../src/cli.js');
+  const jsonRun = spawnSync(process.execPath, [cli, 'scan-js', '--dir', path.join(FIXTURE_DIR, 'javascript-test'), '--json'], { encoding: 'utf8' });
+  assert(jsonRun.status === 0 && JSON.parse(jsonRun.stdout).javascript.length === 4, 'scan-js CLI returns the JavaScript findings in JSON');
+  const ciRun = spawnSync(process.execPath, [cli, 'scan-js', '--dir', path.join(FIXTURE_DIR, 'javascript-test'), '--ci'], { encoding: 'utf8' });
+  assert(ciRun.status === 1, 'scan-js --ci fails when review findings exist');
+  const typoRun = spawnSync(process.execPath, [cli, 'scan-jss'], { encoding: 'utf8' });
+  assert(typoRun.status === 2, 'Unknown scanner command fails instead of reporting a clean scan');
+}
+
 async function main() {
   console.log('\n  ╔══════════════════════════════════════╗');
   console.log('  ║     ACRIONIX SHIELD — TEST SUITE     ║');
@@ -976,6 +1003,7 @@ async function main() {
 
   try {
     await testLeakScanner();
+    await testJavaScriptScanner();
     await testSupplyChainScanner();
     await testPythonScanner();
     await testDockerScanner();

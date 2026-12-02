@@ -64,6 +64,10 @@ The example contains no real application or secrets. See the [reproduction and f
 - `sourceMappingURL` references in compiled code
 - Missing `.npmignore` or `files` field warnings
 
+### JavaScript and TypeScript Source Review
+
+`scan-js` checks `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts` and `.cts` source files for dynamic `eval()` / `new Function()`, variable interpolation into `child_process.exec()` shell commands, and disabled TLS certificate verification. It skips common generated and dependency directories. Findings point to lines for human review; the scanner does not prove that input is attacker controlled or that a complete application is secure. npm package advisories remain in `scan-deps`.
+
 ### Supply Chain Scanner
 - **Known compromised packages** (axios, event-stream, ua-parser-js, keyv/cacheable worm seed releases, node-ipc, tensorlake, @subql/common, the MALFEX packages, and more)
 - **Curated npm vulnerabilities:** React Server Components RCE in affected `react-server-dom-*` 19.x releases and Next.js AVIF optimization RCE in affected `next` releases; findings explain the deployment conditions
@@ -155,6 +159,7 @@ The [daily npm advisory review workflow](.github/workflows/daily-npm-advisories.
 - **Java / .NET / Ruby / Go parsers:** Java reads direct Maven/Gradle declarations but does not parse Gradle map-style coordinates (`group:`, `name:`, `version:`), resolve property substitutions, transitive dependencies or the final build graph. .NET scans project references but may miss centrally managed package versions. Both check each parsed declaration, even if another file names a patched version of the same package. Ruby prefers `Gemfile.lock` when present. Go reads `go.mod` requirements, which may differ from the build's final selected versions after minimal-version selection and `replace`; Go pseudo-versions outside the few exact seeds are not range-compared. Use the ecosystem audit commands above for resolved dependency checks.
 - **Java runtime:** only recognized Java images and version manager files are inspected. Dockerfiles are found in the root and the fixed paths listed by the Docker scanner, not recursively across a monorepo. Images assembled from a system package manager, custom `docker build --target` stages, host-installed JDKs, CPU features, vendor backports and actual Base64 input paths cannot be verified from the repository. A Maven compiler target or Gradle toolchain is not treated as a deployed runtime.
 - **Node.js runtime:** only versions declared in the repo are checked; `engines.node` ranges and runtimes installed another way need `node -v` in the real environment.
+- **JavaScript source:** `scan-js` is a small rule set, not a full data-flow analyzer. It does not establish whether an `innerHTML` assignment is unsafe or whether every injection path is covered. Review browser rendering and input handling separately.
 - **Composer:** there is no built-in Composer package blocklist. You can add entries under `knownCompromised.php`. Without `composer.lock`, constraints like `^1.0` are evaluated as ranges; constraints the scanner can't evaluate are reported as "not evaluated".
 - **PHP runtime:** only versions declared in the repo are checked. A server or image that installs PHP another way still needs `php -v` in the real environment. Vendor backports (Debian, Ubuntu, RHEL) are not recognised.
 - **Yarn and pnpm:** common Yarn Classic/Berry and pnpm v6/v9 package entries are read, but unusual aliases, peer resolution variants and workspace layouts may be missed. Use `npm audit` or another ecosystem audit against the resolved install as well.

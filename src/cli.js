@@ -3,6 +3,7 @@
 const { parseArgs } = require('node:util');
 const path = require('node:path');
 const { runLeakScan } = require('./scanners/leak-scanner');
+const { runJavaScriptScan } = require('./scanners/javascript-scanner');
 const { runSupplyChainScan } = require('./scanners/supply-chain-scanner');
 const { runPythonScan } = require('./scanners/python-scanner');
 const { runDockerScan } = require('./scanners/docker-scanner');
@@ -17,10 +18,11 @@ const { formatResults, severityColor } = require('./reporter');
 
 const { version } = require('../package.json');
 
+const bannerLine = (label) => `  ║${label.padStart(Math.floor((38 + label.length) / 2)).padEnd(38)}║`;
 const BANNER = `
   ╔══════════════════════════════════════╗
-  ║       ACRIONIX SHIELD v${version.padEnd(13)}║
-  ║   Pre-Publish Security Scanner      ║
+${bannerLine(`ACRIONIX SHIELD v${version}`)}
+${bannerLine('Pre-Publish Security Scanner')}
   ╚══════════════════════════════════════╝
 `;
 
@@ -30,6 +32,7 @@ Usage: acrionix-shield <command> [options]
 Commands:
   check           Run all security checks (all scanners)
   scan-leaks      Scan for source code leaks only
+  scan-js         Review JavaScript/TypeScript source for risky code patterns
   scan-deps       Scan dependencies for supply chain attacks only
   scan-python     Scan Python dependencies (requirements.txt, Pipfile, poetry)
   scan-java       Scan Java runtime (Java4Shell) and dependencies
@@ -130,24 +133,34 @@ function loadConfig(options) {
 
 async function main() {
   const options = parseCliArgs();
+  const commands = new Set(['check', 'scan-leaks', 'scan-js', 'scan-deps', 'scan-python', 'scan-java', 'scan-dotnet', 'scan-ruby', 'scan-go', 'scan-php', 'scan-docker', 'scan-git', 'scan-actions']);
+  if (!commands.has(options.command)) {
+    console.error(`Unknown command: ${options.command}. Run --help for available commands.`);
+    process.exit(2);
+  }
   const config = loadConfig(options);
 
   if (!options.json) {
     console.log(BANNER);
   }
 
-  const results = { leaks: [], supplyChain: [], python: [], java: [], dotnet: [], ruby: [], go: [], php: [], docker: [], git: [], actions: [] };
+  const results = { leaks: [], javascript: [], supplyChain: [], python: [], java: [], dotnet: [], ruby: [], go: [], php: [], docker: [], git: [], actions: [] };
   const severityOrder = { low: 0, medium: 1, high: 2, critical: 3 };
   const minSeverity = severityOrder[options.severity] || 0;
 
   const scanAll = options.command === 'check';
-  const totalSteps = scanAll ? 11 : 1;
+  const totalSteps = scanAll ? 12 : 1;
   let step = 0;
 
   try {
     if (scanAll || options.command === 'scan-leaks') {
       if (!options.json) console.log(`  [${++step}/${totalSteps}] Scanning for source leaks...\n`);
       results.leaks = await runLeakScan(options.dir, config);
+    }
+
+    if (scanAll || options.command === 'scan-js') {
+      if (!options.json) console.log(`  [${++step}/${totalSteps}] Reviewing JavaScript and TypeScript source...\n`);
+      results.javascript = await runJavaScriptScan(options.dir, config);
     }
 
     if (scanAll || options.command === 'scan-deps') {

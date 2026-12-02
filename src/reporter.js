@@ -73,6 +73,7 @@ function printSection(title, findings) {
 
 function formatResults(results) {
   printSection('SOURCE LEAK SCAN', results.leaks || []);
+  printSection('JAVASCRIPT / TYPESCRIPT SOURCE', results.javascript || []);
   printSection('NPM SUPPLY CHAIN', results.supplyChain || []);
   printSection('PYTHON DEPENDENCIES', results.python || []);
   printSection('JAVA RUNTIME / DEPENDENCIES', results.java || []);

@@ -1,4 +1,5 @@
 const { runLeakScan } = require('./scanners/leak-scanner');
+const { runJavaScriptScan } = require('./scanners/javascript-scanner');
 const { runSupplyChainScan } = require('./scanners/supply-chain-scanner');
 const { runPythonScan } = require('./scanners/python-scanner');
 const { runJavaScan } = require('./scanners/java-scanner');
@@ -13,6 +14,7 @@ const { formatResults } = require('./reporter');
 
 module.exports = {
   runLeakScan,
+  runJavaScriptScan,
   runSupplyChainScan,
   runPythonScan,
   runJavaScan,
